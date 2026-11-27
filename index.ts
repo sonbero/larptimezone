@@ -225,7 +225,49 @@ function unpatchGetters() {
     savedGetters.clear();
 }
 
+let perInstance = new WeakMap<Intl.DateTimeFormat, Map<string, Intl.DateTimeFormat>>();
 let intlPatched = false;
+
+function formatterFor(native: Intl.DateTimeFormat, locales: any, options?: Intl.DateTimeFormatOptions) {
+    const key = `${selectedZone() ?? ""}|${settings.store.hideTimeZoneName ? 1 : 0}`;
+    let variants = perInstance.get(native);
+    if (!variants) {
+        variants = new Map();
+        perInstance.set(native, variants);
+    }
+
+    let formatter = variants.get(key);
+    if (!formatter) {
+        formatter = new NativeDateTimeFormat(locales, withOptions(options));
+        variants.set(key, formatter);
+    }
+    return formatter;
+}
+
+function wrapFormatter(native: Intl.DateTimeFormat, locales: any, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    const resolve = () => formatterFor(native, locales, options);
+
+    return new Proxy(native, {
+        get(target, prop) {
+            switch (prop) {
+                case "format":
+                    return (value?: any) => resolve().format(value);
+                case "formatToParts":
+                    return (value?: any) => resolve().formatToParts(value);
+                case "formatRange":
+                    return (start: any, end: any) => (resolve() as any).formatRange(start, end);
+                case "formatRangeToParts":
+                    return (start: any, end: any) => (resolve() as any).formatRangeToParts(start, end);
+                case "resolvedOptions":
+                    return () => resolve().resolvedOptions();
+                default: {
+                    const value = Reflect.get(target, prop, target);
+                    return typeof value === "function" ? value.bind(target) : value;
+                }
+            }
+        },
+    }) as Intl.DateTimeFormat;
+}
 
 function patchIntl() {
     if (intlPatched) return;
@@ -234,11 +276,11 @@ function patchIntl() {
     (Intl as any).DateTimeFormat = new Proxy(NativeDateTimeFormat, {
         construct(target, args) {
             const [locales, options] = args as [any, Intl.DateTimeFormatOptions?];
-            return Reflect.construct(target, [locales, withOptions(options)]);
+            return wrapFormatter(new NativeDateTimeFormat(locales, withOptions(options)), locales, options);
         },
         apply(target, thisArg, args) {
             const [locales, options] = args as [any, Intl.DateTimeFormatOptions?];
-            return Reflect.apply(target, thisArg, [locales, withOptions(options)]);
+            return wrapFormatter(new NativeDateTimeFormat(locales, withOptions(options)), locales, options);
         },
     });
 }
@@ -247,6 +289,7 @@ function unpatchIntl() {
     if (!intlPatched) return;
     intlPatched = false;
     (Intl as any).DateTimeFormat = NativeDateTimeFormat;
+    perInstance = new WeakMap();
 }
 
 let datePatched = false;
@@ -286,12 +329,20 @@ function unpatchDate() {
 
 export default definePlugin({
     name: "LarpTimezone",
-    description: "Larp in another timezone: pick a zone, jump ahead in time, and hide the evidence.",
+    description: "Keep your real timezone out of Discord timestamps and screenshots with a timezone you choose.",
     authors: [{ name: "sonbero", id: 0n }],
-    tags: ["Utility", "Fun"],
+    tags: ["Privacy", "Utility"],
     searchTerms: ["timezone", "time zone", "clock", "larp", "timestamp", "future"],
 
     settings,
+
+    patches: [{
+        find: "createDateFormatter",
+        replacement: {
+            match: /getDiscordUtils\(\)\?\.createDateFormatter\?\.\([^)]*\)/,
+            replace: "null",
+        },
+    }],
 
     start() {
         patchGetters();

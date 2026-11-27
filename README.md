@@ -1,13 +1,13 @@
 # LarpTimezone
 
-A [Vencord](https://vencord.dev) userplugin that renders every Discord timestamp in a timezone you pick, optionally days in the future, with the timezone name hidden.
+A [Vencord](https://vencord.dev) privacy userplugin for keeping your real timezone out of Discord screenshots. Choose a display timezone, optionally change relative day labels, and hide timezone names.
 
 ## Settings
 
 | Setting | What it does |
 | --- | --- |
 | **Timezone** | Zone every timestamp is shown in. Pick one, or choose **Custom…** and enter any IANA name (`Asia/Tokyo`, `America/New_York`, …). Leave on **System** for your real zone. |
-| **Days ahead** | Pretends it is that many days later, so today's messages read as **Tomorrow**. |
+| **Days ahead** | Moves the reference clock back so today's messages read as **Tomorrow** with +1 day. |
 | **Hide timezone name** | Drops timezone names and `GMT+9`-style offsets from formatted dates. |
 
 ## Install
