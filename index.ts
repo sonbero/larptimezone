@@ -193,14 +193,16 @@ function patchGetters() {
         savedGetters.set(name, original);
 
         (NativeDate.prototype as any)[name] = function (this: Date) {
-            if (!selectedZone()) return original.call(this);
-            return (NativeDate.prototype as any)[utc].call(wallClock(this.getTime()));
+            const time = this.getTime();
+            if (!selectedZone() || Number.isNaN(time)) return original.call(this);
+            return (NativeDate.prototype as any)[utc].call(wallClock(time));
         };
     }
 
     savedGetters.set("getTimezoneOffset", nativeOffset);
     NativeDate.prototype.getTimezoneOffset = function (this: Date) {
-        return selectedZone() ? -offsetMinutes(this.getTime()) : nativeOffset.call(this);
+        const time = this.getTime();
+        return selectedZone() && !Number.isNaN(time) ? -offsetMinutes(time) : nativeOffset.call(this);
     };
 
     for (const name of LOCALE_METHODS) {
